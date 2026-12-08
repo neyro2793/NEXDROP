@@ -1,0 +1,36 @@
+# NEXDROP — Development Log
+
+## 2026-12-08 — Persistent WebSocket Binary Streaming (`GET /api/ws`) & Deadlock Fix
+
+### Completed
+- **WebSocket Binary Transfer Engine (`LocalHttpServer`, `UploadCoordinator`, `assets/web/upload.js`)**:
+  - Upgraded the primary iPhone Safari upload path from per-chunk HTTP XHR requests to a single persistent WebSocket binary stream (`GET /api/ws`) with 512 KB frames, `bufferedAmount <= 2 MB` backpressure control, 10-second `pingInterval` keepalive, screen Wake Lock (`navigator.wakeLock`), and automatic fallback to `fetch()` with `AbortController` timeouts + `/api/upload/stream`.
+  - Fixed a self-referential `Future.whenComplete(() => _finalizingTasks.remove(taskKey))` deadlock in `UploadCoordinator` (where arrow return of `Future<void>?` caused `finalizeWsFile` to wait forever) by switching to block syntax so `ws` sends `{type: completed}` immediately upon SHA-256 verification and MediaStore save.
+  - Added integration test `streams binary frames over WebSocket /api/ws and verifies SHA-256` in `test/local_server_upload_test.dart`.
+- **Verification**:
+  - `flutter analyze --no-pub`: `No issues found!`
+  - `flutter test --no-pub`: `14/14` passed.
+  - `flutter build apk --release`: Rebuilt `build/app/outputs/flutter-apk/app-release.apk` (`63,926,060` bytes / 61.0 MB).
+
+## 2026-12-06 — Full Implementation, Verification & Release APK
+
+### Completed
+- **Environment**: Installed Flutter 3.50.1 (Dart 3.14.0) in `C:\flutter`, verified Android SDK (Platforms 33–37).
+- **Android Native Layer (`android/`)**:
+  - Added `NexdropForegroundService.kt` (`dataSync` foreground service with partial WakeLock & WifiLock).
+  - Implemented `MainActivity.kt` MethodChannel (`com.nexdrop.nexdrop/platform`) for MediaStore (`Pictures/NEXDROP`, `Movies/NEXDROP`, `Downloads/NEXDROP`), optional Storage Access Framework (SAF) custom folder for Documents, `StatFs` storage queries, `FileProvider`/`ACTION_VIEW` file opening, Wi-Fi/hotspot IPv4 interface lookup, and Android 16/17 `ACCESS_LOCAL_NETWORK` permission check/request.
+- **Dart Architecture (`lib/`)**:
+  - Modular structure across `app`, `home`, `receiver`, `local_server`, `qr`, `upload`, `file_storage`, `security`, `history`, `settings`, `shared`.
+  - Chunked streaming HTTP upload engine (`LocalHttpServer` + `UploadCoordinator`) bound strictly to the active Wi-Fi/hotspot interface, with 256-bit `Random.secure()` tokens, receiver approval gate, rate limiting, filename sanitization, path traversal guard, resumable chunk offset lookup, SHA-256 verification, and safe duplicate filename handling.
+- **Safari Web UI (`assets/web/`)**:
+  - Responsive mobile-first `upload.html`, `styles.css`, and `upload.js` with dark/light modes, Photo/Video & Document pickers, image previews, approval polling, 2 MB chunked XHR streaming, real-time progress/speed/ETA, and retry/cancel support.
+- **Verification**:
+  - `flutter analyze --no-pub`: 0 issues.
+  - `flutter test --no-pub`: 13/13 passed (`test/security_test.dart`, `test/local_server_upload_test.dart`, `test/widget_test.dart`).
+  - `flutter build apk --release`: Succeeded, generated `build/app/outputs/flutter-apk/app-release.apk` (60.7 MB / `63,646,712` bytes).
+  - Fixed iOS Safari video 0%-stall bug by materializing 2 MB slices into `Uint8Array` (`arrayBuffer()` + `FileReader` fallback) and adding un-sliced `/api/upload/stream` fallback.
+  - Added 512 KB buffered disk writes (`UploadCoordinator`) and 5 GHz Direct Hotspot preference (`BAND_5GHZ` with safe automatic fallback) in `MainActivity.kt`.
+  - Fixed large-video upload timeouts by moving SHA-256 hashing to a background `Isolate.run`, switching chunk writes to backpressure `RandomAccessFile.writeFrom`, returning non-blocking `verifying` status while MediaStore/SHA-256 finalizes, increasing chunk XHR timeout to 180s with 3 automatic retries, and tuning chunk size to 4 MB.
+  - Generated custom NEXDROP app launcher icons (adaptive + mipmap PNGs), obsidian launch screen, animated Flutter `SplashScreen`, and added developer branding ("Created by Neyro").
+- **Pending Physical Hardware Check**:
+  - No physical Android device was attached to ADB (`adb devices -l` returned empty), so real iPhone Camera + Safari physical Wi-Fi transfer testing must be run on actual devices.
