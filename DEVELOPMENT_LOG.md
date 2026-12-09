@@ -1,5 +1,16 @@
 # NEXDROP — Development Log
 
+## 2026-12-09 — v2.2.1 Auto-Join Compatibility Fix
+
+### Completed
+- **Root cause #1 (the real blocker)**: `ConnectivityManager.requestNetwork` threw `SecurityException: was not granted either of these permissions: CHANGE_NETWORK_STATE, WRITE_SETTINGS` on every Android 10+ device — the app never declared `CHANGE_NETWORK_STATE`, so auto-join could never even start the system Wi-Fi dialog. Added `CHANGE_NETWORK_STATE` (install-time normal permission) to the manifest.
+- **Root cause #2 (compatibility)**: v2.2.0 pinned the receiver's Direct Hotspot to **5 GHz** on Android 13+. Senders whose radios are 2.4 GHz-only (or that couldn't match the 5 GHz AP) failed with `onUnavailable`. Receiver now starts the SoftAp on **2.4 GHz** (`SoftApConfiguration.setBand(1)`); OEM-restricted devices still fall back to default `startLocalOnlyHotspot`.
+- **Richer join failures**: `joinReceiverWifi` now returns `{ok, reason}` (`permission`, `wifi_off`, `unsupported`, `unavailable`, `invalid`, `error`). The Kotlin side checks `WifiManager.isWifiEnabled` before requesting, denied permission is reported distinctly, and `requestNetwork` exceptions are logged under the `NEXDROP` tag.
+- **Manual-join fallback**: when auto-join fails, the Send screen shows the hotspot SSID + password from the QR with "Copy password" and "Open Wi-Fi" actions. `SendProvider.joinManually()` opens Wi-Fi settings and polls `/api/status` for 90 s so the app connects by itself once the user joins. `PlatformBridge.openWifiSettings()` added (`Settings.ACTION_WIFI_SETTINGS`).
+- **Race guard**: `SendProvider._connectEpoch` invalidates stale auto-join/manual polling loops when a new scan/disconnect happens.
+- **Verification**: `flutter analyze` clean, 23/23 tests passing, release APK rebuilt as 2.2.1+5.
+- **Emulator smoke test** (API 36.1, release APK): system Wi-Fi dialog now appears ("Searching for device…"); dismissing it fires `onUnavailable` and shows the "Could not join automatically" banner plus the manual panel (`Wi-Fi: NEXDROP_TEST • Password: …`, Copy password / Open Wi-Fi); Open Wi-Fi launches `WifiSettingsActivity` and the phase reads "Waiting for “NEXDROP_TEST” Wi-Fi…"; a reachable QR link (with credentials) still connects directly to the mock receiver without touching Wi-Fi.
+
 ## 2026-12-09 — v2.2.0 One-QR Auto-Join
 
 ### Completed

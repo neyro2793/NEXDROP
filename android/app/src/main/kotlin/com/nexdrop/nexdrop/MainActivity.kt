@@ -22,6 +22,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -40,6 +41,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "com.nexdrop.nexdrop/platform"
+        private const val TAG = "NEXDROP"
         private const val REQ_SAF_TREE = 5101
         private const val REQ_LOCAL_NETWORK = 5102
         private const val REQ_HOTSPOT_PERMISSION = 5103
@@ -122,6 +124,18 @@ class MainActivity : FlutterActivity() {
                 "openHotspotSettings" -> {
                     try {
                         val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("SETTINGS_ERROR", e.message, null)
+                    }
+                }
+
+                "openWifiSettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         startActivity(intent)
@@ -345,16 +359,19 @@ class MainActivity : FlutterActivity() {
         startLocalHotspotInternal(result)
     }
 
+    private fun joinOutcome(ok: Boolean, reason: String? = null): Map<String, Any> =
+        mapOf("ok" to ok, "reason" to (reason ?: ""))
+
     private fun handleJoinReceiverWifi(call: MethodCall, result: MethodChannel.Result) {
         val ssid = call.argument<String>("ssid")?.trim().orEmpty()
         val passphrase = call.argument<String>("passphrase")?.trim().orEmpty()
         if (ssid.isEmpty() || passphrase.length < 8) {
-            result.success(false)
+            result.success(joinOutcome(false, "invalid"))
             return
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // WifiNetworkSpecifier requires Android 10+
-            result.success(false)
+            result.success(joinOutcome(false, "unsupported"))
             return
         }
         if (!hasHotspotPermission()) {
@@ -380,6 +397,11 @@ class MainActivity : FlutterActivity() {
         result: MethodChannel.Result
     ) {
         releaseJoinedWifi()
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if (!wm.isWifiEnabled) {
+            result.success(joinOutcome(false, "wifi_off"))
+            return
+        }
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         try {
             val specifier = WifiNetworkSpecifier.Builder()
@@ -399,16 +421,18 @@ class MainActivity : FlutterActivity() {
                 override fun onAvailable(network: Network) {
                     if (finished) return
                     finished = true
+                    Log.i(TAG, "joinReceiverWifi: onAvailable for $ssid")
                     joinedWifiNetwork = network
                     cm.bindProcessToNetwork(network)
-                    mainHandler.post { result.success(true) }
+                    mainHandler.post { result.success(joinOutcome(true)) }
                 }
 
                 override fun onUnavailable() {
                     if (finished) return
                     finished = true
+                    Log.w(TAG, "joinReceiverWifi: onUnavailable for $ssid")
                     releaseJoinedWifi()
-                    mainHandler.post { result.success(false) }
+                    mainHandler.post { result.success(joinOutcome(false, "unavailable")) }
                 }
 
                 override fun onLost(network: Network) {
@@ -421,9 +445,10 @@ class MainActivity : FlutterActivity() {
             joinNetworkCallback = callback
             // 60s window so the user can approve the system Wi-Fi dialog
             cm.requestNetwork(request, callback, 60_000)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w(TAG, "joinReceiverWifi: requestNetwork threw for $ssid", e)
             releaseJoinedWifi()
-            result.success(false)
+            result.success(joinOutcome(false, "error"))
         }
     }
 
@@ -450,10 +475,12 @@ class MainActivity : FlutterActivity() {
         stopHotspotReservation()
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
-        // Try 5 GHz SoftApConfiguration on Android 13+ for maximum throughput,
-        // and automatically fall back to standard public startLocalOnlyHotspot if restricted by OEM/OS.
+        // Pin the SoftAp to 2.4 GHz on Android 13+: every phone (including
+        // 2.4-only radios) can see and auto-join it. Forcing 5 GHz made the
+        // sender's WifiNetworkSpecifier fail with UNKNOWN/onUnavailable.
+        // Fall back to standard public startLocalOnlyHotspot if restricted by OEM/OS.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            tryStart5GhzLocalHotspot(wm) { fastResult ->
+            tryStartBandedLocalHotspot(wm) { fastResult ->
                 if (fastResult != null) {
                     result.success(fastResult)
                 } else {
@@ -466,7 +493,7 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("MissingPermission")
-    private fun tryStart5GhzLocalHotspot(
+    private fun tryStartBandedLocalHotspot(
         wm: WifiManager,
         onComplete: (Map<String, Any>?) -> Unit
     ) {
@@ -485,8 +512,8 @@ class MainActivity : FlutterActivity() {
             // SECURITY_TYPE_WPA2_PSK = 1
             builderClass.getMethod("setPassphrase", String::class.java, Int::class.javaPrimitiveType)
                 .invoke(builder, genPass, 1)
-            // BAND_5GHZ = 2
-            builderClass.getMethod("setBand", Int::class.javaPrimitiveType).invoke(builder, 2)
+            // BAND_2GHZ = 1
+            builderClass.getMethod("setBand", Int::class.javaPrimitiveType).invoke(builder, 1)
             val softApConfig = builderClass.getMethod("build").invoke(builder)
 
             val startMethod = WifiManager::class.java.getMethod(
@@ -525,7 +552,7 @@ class MainActivity : FlutterActivity() {
                                         "passphrase" to finalPass,
                                         "ip" to ifaceInfo["ip"]!!,
                                         "interfaceName" to ifaceInfo["interfaceName"]!!,
-                                        "bandLabel" to "5 GHz Direct Wi-Fi"
+                                        "bandLabel" to "2.4 GHz Direct Wi-Fi"
                                     )
                                 )
                             }
@@ -782,7 +809,7 @@ class MainActivity : FlutterActivity() {
                 if (granted) {
                     startWifiJoin(pending.ssid, pending.passphrase, pending.result)
                 } else {
-                    pending.result.success(false)
+                    pending.result.success(joinOutcome(false, "permission"))
                 }
             }
         }

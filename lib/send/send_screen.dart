@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -563,6 +564,68 @@ class _AppConnectCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (send.hasManualJoinFallback) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: theme.colorScheme.surface.withValues(alpha: 0.55),
+                border: Border.all(color: theme.dividerColor),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Join manually instead',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Wi-Fi: ${send.manualJoinSsid}   •   Password: ${send.manualJoinPassphrase}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.textTheme.bodySmall?.color
+                          ?.withValues(alpha: 0.82),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pick that Wi-Fi in Android settings, then come back — NEXDROP connects by itself.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.textTheme.bodySmall?.color
+                          ?.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () async {
+                          final pass = send.manualJoinPassphrase;
+                          if (pass == null) return;
+                          await Clipboard.setData(ClipboardData(text: pass));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Password copied.')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('Copy password'),
+                      ),
+                      TextButton.icon(
+                        onPressed: connecting ? null : () => send.joinManually(),
+                        icon: const Icon(Icons.wifi_rounded, size: 16),
+                        label: const Text('Open Wi-Fi'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
           if (showManualEntry) ...[

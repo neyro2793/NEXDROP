@@ -68,6 +68,16 @@ class DirectHotspotInfo {
   }
 }
 
+class WifiJoinOutcome {
+  const WifiJoinOutcome({required this.ok, this.reason});
+
+  final bool ok;
+
+  /// Native failure reason: `permission`, `wifi_off`, `unsupported`,
+  /// `unavailable`, `invalid`, `error`.
+  final String? reason;
+}
+
 class PlatformBridge {
   PlatformBridge._();
 
@@ -144,22 +154,31 @@ class PlatformBridge {
     } catch (_) {}
   }
 
-  /// Joins the receiver's Direct Hotspot from the QR payload. Returns true when
-  /// the phone is bound to that network and ready to reach the receiver.
-  static Future<bool> joinReceiverWifi({
+  /// Joins the receiver's Direct Hotspot from the QR payload. Returns an
+  /// outcome describing success or the native failure reason.
+  static Future<WifiJoinOutcome> joinReceiverWifi({
     required String ssid,
     required String passphrase,
   }) async {
     try {
-      final result = await _channel.invokeMethod<bool>('joinReceiverWifi', {
+      final result = await _channel.invokeMethod<Object?>('joinReceiverWifi', {
         'ssid': ssid,
         'passphrase': passphrase,
       });
-      return result ?? false;
-    } on PlatformException {
-      return false;
+      if (result is bool) {
+        return WifiJoinOutcome(ok: result);
+      }
+      if (result is Map) {
+        final ok = result['ok'] == true;
+        final reason = result['reason'];
+        return WifiJoinOutcome(
+          ok: ok,
+          reason: (reason is String && reason.isNotEmpty) ? reason : null,
+        );
+      }
+      return const WifiJoinOutcome(ok: false, reason: 'error');
     } catch (_) {
-      return false;
+      return const WifiJoinOutcome(ok: false, reason: 'error');
     }
   }
 
@@ -173,6 +192,12 @@ class PlatformBridge {
   static Future<void> openHotspotSettings() async {
     try {
       await _channel.invokeMethod<void>('openHotspotSettings');
+    } catch (_) {}
+  }
+
+  static Future<void> openWifiSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openWifiSettings');
     } catch (_) {}
   }
 

@@ -50,6 +50,9 @@ class SendProvider extends ChangeNotifier {
   String? _transferId;
   bool _connected = false;
   bool _joinedReceiverWifi = false;
+  int _connectEpoch = 0;
+  String? _manualJoinSsid;
+  String? _manualJoinPassphrase;
 
   final List<SendFileItem> _files = [];
   final Queue<_SpeedSample> _speedSamples = Queue<_SpeedSample>();
@@ -84,6 +87,13 @@ class SendProvider extends ChangeNotifier {
       _uploadRunning;
 
   bool get isConnected => _connected;
+
+  /// Set when the automatic hotspot join failed: the screen offers a manual
+  /// fallback using the credentials carried by the QR code.
+  bool get hasManualJoinFallback =>
+      !_connected && _manualJoinSsid != null && _manualJoinPassphrase != null;
+  String? get manualJoinSsid => _manualJoinSsid;
+  String? get manualJoinPassphrase => _manualJoinPassphrase;
 
   int get totalBytes => _files.fold(0, (sum, f) => sum + f.sizeBytes);
   int get sentBytes =>
@@ -214,6 +224,9 @@ class SendProvider extends ChangeNotifier {
       await PlatformBridge.leaveReceiverWifi();
       _joinedReceiverWifi = false;
     }
+    _connectEpoch++;
+    _manualJoinSsid = null;
+    _manualJoinPassphrase = null;
     _target = parsed;
     _client = SenderClient(target: parsed);
     _connected = false;
@@ -252,6 +265,8 @@ class SendProvider extends ChangeNotifier {
     _stage = SendStage.connected;
     _connectPhase = null;
     _errorMessage = null;
+    _manualJoinSsid = null;
+    _manualJoinPassphrase = null;
     HapticFeedback.mediumImpact();
     notifyListeners();
   }
@@ -260,19 +275,20 @@ class SendProvider extends ChangeNotifier {
   /// bind the app to it, then keep polling until the receiver answers.
   Future<bool> _joinReceiverWifiAndRetry(ReceiverTarget parsed) async {
     final ssid = parsed.wifiSsid!;
+    final passphrase = parsed.wifiPassphrase!;
+    final epoch = _connectEpoch;
     _connectPhase = 'Joining “$ssid”…';
     notifyListeners();
 
-    final joined = await PlatformBridge.joinReceiverWifi(
+    final outcome = await PlatformBridge.joinReceiverWifi(
       ssid: ssid,
-      passphrase: parsed.wifiPassphrase!,
+      passphrase: passphrase,
     );
-    if (!joined) {
-      _connectPhase = null;
-      _stage = SendStage.error;
-      _errorMessage = 'Could not join “$ssid”. Tap again and approve the Wi-Fi prompt, or join that Wi-Fi manually in Settings.';
-      HapticFeedback.heavyImpact();
-      notifyListeners();
+    if (epoch != _connectEpoch) return false;
+    if (!outcome.ok) {
+      _manualJoinSsid = ssid;
+      _manualJoinPassphrase = passphrase;
+      _failJoin(ssid, outcome.reason);
       return false;
     }
     _joinedReceiverWifi = true;
@@ -282,14 +298,17 @@ class SendProvider extends ChangeNotifier {
 
     final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (DateTime.now().isBefore(deadline)) {
+      if (epoch != _connectEpoch) return false;
       try {
         final limits = await _client!
             .fetchStatus()
             .timeout(const Duration(seconds: 4));
+        if (epoch != _connectEpoch) return false;
         _applyConnected(limits);
         return true;
       } on SenderException catch (e) {
         if (e.statusCode == 401 || e.statusCode == 403) {
+          if (epoch != _connectEpoch) return false;
           _connectPhase = null;
           _stage = SendStage.error;
           _errorMessage = e.message;
@@ -301,9 +320,79 @@ class SendProvider extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 1500));
     }
 
+    if (epoch != _connectEpoch) return false;
+    _manualJoinSsid = ssid;
+    _manualJoinPassphrase = passphrase;
     _connectPhase = null;
     _stage = SendStage.error;
-    _errorMessage = 'Joined “$ssid” but the receiver is not responding. Make sure its Receive screen is still open, then rescan the QR.';
+    _errorMessage = 'Joined “$ssid” but the receiver is not responding. Keep its Receive screen open, then rescan the QR.';
+    HapticFeedback.heavyImpact();
+    notifyListeners();
+    return false;
+  }
+
+  void _failJoin(String ssid, String? reason) {
+    _connectPhase = null;
+    _stage = SendStage.error;
+    _errorMessage = switch (reason) {
+      'permission' =>
+        'NEXDROP needs the “Nearby devices” permission to join “$ssid”. Allow it in App settings, then scan again — or join it manually below.',
+      'wifi_off' =>
+        'Turn Wi-Fi ON on this phone, then scan again — or join “$ssid” manually below.',
+      'unsupported' =>
+        'This Android version can’t auto-join Wi-Fi. Join “$ssid” manually below.',
+      'unavailable' =>
+        'Could not join “$ssid” automatically. Keep the receiver’s QR screen open, move the phones closer, then scan again — or join it manually below.',
+      _ =>
+        'Could not join “$ssid”. Tap Scan QR Code again and approve the Wi-Fi prompt — or join it manually below.',
+    };
+    HapticFeedback.heavyImpact();
+    notifyListeners();
+  }
+
+  /// Fallback when the system auto-join fails: opens Wi-Fi settings so the
+  /// user can enter the password from the QR, then polls until it connects.
+  Future<bool> joinManually() async {
+    final ssid = _manualJoinSsid;
+    final client = _client;
+    if (ssid == null || client == null) return false;
+    final epoch = _connectEpoch;
+    await PlatformBridge.openWifiSettings();
+    if (epoch != _connectEpoch) return false;
+
+    _stage = SendStage.requesting;
+    _errorMessage = null;
+    _connectPhase = 'Waiting for “$ssid” Wi-Fi…';
+    notifyListeners();
+
+    final deadline = DateTime.now().add(const Duration(seconds: 90));
+    while (DateTime.now().isBefore(deadline)) {
+      if (epoch != _connectEpoch) return false;
+      try {
+        final limits = await client
+            .fetchStatus()
+            .timeout(const Duration(seconds: 4));
+        if (epoch != _connectEpoch) return false;
+        _applyConnected(limits);
+        return true;
+      } on SenderException catch (e) {
+        if (e.statusCode != 0) {
+          if (epoch != _connectEpoch) return false;
+          _connectPhase = null;
+          _stage = SendStage.error;
+          _errorMessage = e.message;
+          HapticFeedback.heavyImpact();
+          notifyListeners();
+          return false;
+        }
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+
+    if (epoch != _connectEpoch) return false;
+    _connectPhase = null;
+    _stage = SendStage.error;
+    _errorMessage = 'Still not connected to “$ssid”. Join it in Wi-Fi settings, keep the receiver’s QR screen open, then tap Retry.';
     HapticFeedback.heavyImpact();
     notifyListeners();
     return false;
@@ -317,6 +406,9 @@ class SendProvider extends ChangeNotifier {
 
   void disconnect() {
     if (isBusy || isOutboxActive) return;
+    _connectEpoch++;
+    _manualJoinSsid = null;
+    _manualJoinPassphrase = null;
     unawaited(_leaveJoinedWifiIfNeeded());
     _client?.close();
     _client = null;
