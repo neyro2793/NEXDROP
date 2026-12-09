@@ -62,7 +62,7 @@ class HistoryScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Verified files received from your iPhone will appear here with SHA-256 checksums.',
+                            'Verified files received from your other devices will appear here with SHA-256 checksums.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.textTheme.bodyMedium?.color

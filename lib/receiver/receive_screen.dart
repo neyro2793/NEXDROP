@@ -336,7 +336,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         pendingBatch == null && activeBatch == null
                             ? (hotspot != null
                                 ? '${hotspot.bandLabel} Active — No Internet Needed'
-                                : 'Waiting for iPhone connection…')
+                                : 'Waiting for a device to connect…')
                             : 'Session Connected',
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: AppTheme.success,
@@ -447,7 +447,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         onPressed: () => setState(() => _hotspotStep = 2),
                         icon: const Icon(Icons.arrow_forward_rounded),
                         label: const Text(
-                          'iPhone Joined Wi-Fi → Show Upload QR',
+                          'Device Joined Wi-Fi → Show Upload QR',
                         ),
                       ),
                     ),

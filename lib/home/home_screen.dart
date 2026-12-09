@@ -6,6 +6,7 @@ import '../file_storage/storage_info.dart';
 import '../history/history_model.dart';
 import '../history/history_provider.dart';
 import '../receiver/receiver_provider.dart';
+import '../send/send_provider.dart';
 import '../settings/settings_provider.dart';
 import '../shared/extensions.dart';
 import '../shared/platform_bridge.dart';
@@ -15,11 +16,13 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.onTapReceive,
+    required this.onTapSend,
     required this.onTapHistory,
     required this.onTapSettings,
   });
 
   final VoidCallback onTapReceive;
+  final VoidCallback onTapSend;
   final VoidCallback onTapHistory;
   final VoidCallback onTapSettings;
 
@@ -53,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final settings = context.watch<SettingsProvider>();
     final history = context.watch<HistoryProvider>();
     final receiver = context.watch<ReceiverProvider>();
+    final send = context.watch<SendProvider>();
     final recentEntries = history.entries.take(3).toList();
 
     return SafeArea(
@@ -165,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             Text(
                               receiver.isListening
                                   ? 'SERVER ACTIVE'
-                                  : 'IPHONE → ANDROID',
+                                  : 'RECEIVE MODE',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -190,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(
                     receiver.isListening
                         ? 'Receiving Session Active'
-                        : 'Receive from iPhone',
+                        : 'Receive from any device',
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -199,7 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(
                     receiver.isListening
                         ? 'Tap to view QR code and manage incoming uploads.'
-                        : 'Generate a local Wi-Fi QR code. Scan with iPhone Camera and send files directly from Safari—no iOS app needed.',
+                        : 'Show a local Wi-Fi QR code. iPhone sends via Camera + Safari (no app), or another Android sends from the NEXDROP app.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.textTheme.bodyMedium?.color?.withValues(
                         alpha: 0.75,
@@ -222,6 +226,108 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? 'View QR & Transfers'
                             : 'Receive Files',
                       ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Hero Send Card
+            NexdropCard(
+              onTap: widget.onTapSend,
+              borderColor: AppTheme.success.withValues(alpha: 0.4),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppTheme.success.withValues(alpha: 0.16),
+                  theme.colorScheme.surface,
+                ],
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.success.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: send.isOutboxActive || send.isBusy
+                                    ? AppTheme.warning
+                                    : AppTheme.success,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              send.isOutboxActive
+                                  ? 'SHARING ACTIVE'
+                                  : send.isBusy
+                                      ? 'SENDING'
+                                      : 'SEND MODE',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.7,
+                                color: send.isOutboxActive || send.isBusy
+                                    ? AppTheme.warning
+                                    : AppTheme.success,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      const Icon(
+                        Icons.upload_rounded,
+                        size: 26,
+                        color: AppTheme.success,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Send files anywhere',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Android → Android with NEXDROP. Android → iPhone via Safari — no iOS app needed.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.textTheme.bodyMedium?.color?.withValues(
+                        alpha: 0.75,
+                      ),
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.success,
+                        foregroundColor: const Color(0xFF04231A),
+                      ),
+                      onPressed: widget.onTapSend,
+                      icon: const Icon(Icons.send_rounded),
+                      label: const Text('Send Files'),
                     ),
                   ),
                 ],

@@ -142,7 +142,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'iPhone Camera & Safari → Android • Zero Cloud',
+                  'Android ⇄ iPhone • Direct Wi-Fi • Zero Cloud',
                   style: TextStyle(
                     color: Color(0xFF717186),
                     fontSize: 11,

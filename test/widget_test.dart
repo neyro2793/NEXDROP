@@ -8,6 +8,7 @@ import 'package:nexdrop/local_server/local_http_server.dart';
 import 'package:nexdrop/receiver/receiver_provider.dart';
 import 'package:nexdrop/security/rate_limiter.dart';
 import 'package:nexdrop/security/session_manager.dart';
+import 'package:nexdrop/send/send_provider.dart';
 import 'package:nexdrop/settings/settings_provider.dart';
 import 'package:nexdrop/upload/upload_coordinator.dart';
 import 'package:provider/provider.dart';
@@ -39,6 +40,7 @@ void main() {
       uploadCoordinator: coordinator,
       settingsProvider: settings,
     );
+    final send = SendProvider(settingsProvider: settings);
 
     await tester.pumpWidget(
       MultiProvider(
@@ -47,6 +49,7 @@ void main() {
           ChangeNotifierProvider.value(value: history),
           ChangeNotifierProvider.value(value: coordinator),
           ChangeNotifierProvider.value(value: receiver),
+          ChangeNotifierProvider.value(value: send),
         ],
         child: const NexdropApp(),
       ),
@@ -62,6 +65,12 @@ void main() {
 
     expect(find.text('Receive Files'), findsOneWidget);
     expect(find.text('Pixel 9 Test • by Neyro'), findsOneWidget);
+
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send Files'), findsWidgets);
+    expect(find.text('NEXDROP App'), findsOneWidget);
+    expect(find.text('iPhone Safari'), findsOneWidget);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();

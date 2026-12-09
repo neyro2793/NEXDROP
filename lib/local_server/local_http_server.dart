@@ -579,8 +579,8 @@ class LocalHttpServer {
     final isExpired = reason == TokenValidationResult.expired;
     final title = isExpired ? 'Session Expired' : 'Invalid QR Link';
     final message = isExpired
-        ? 'This NEXDROP receiving session has expired. Start a new session on Android and scan the QR code again.'
-        : 'This link is missing a valid session token. Scan the QR code displayed on the Android device with your iPhone Camera.';
+        ? 'This NEXDROP receiving session has expired. Start a new session on the receiving device and scan the QR code again.'
+        : 'This link is missing a valid session token. Scan the QR code displayed on the receiving device.';
 
     final html =
         '''<!DOCTYPE html>

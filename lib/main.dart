@@ -9,6 +9,7 @@ import 'local_server/local_http_server.dart';
 import 'receiver/receiver_provider.dart';
 import 'security/rate_limiter.dart';
 import 'security/session_manager.dart';
+import 'send/send_provider.dart';
 import 'settings/settings_provider.dart';
 import 'upload/upload_coordinator.dart';
 
@@ -47,6 +48,8 @@ Future<void> main() async {
     settingsProvider: settingsProvider,
   );
 
+  final sendProvider = SendProvider(settingsProvider: settingsProvider);
+
   runApp(
     MultiProvider(
       providers: [
@@ -54,6 +57,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: historyProvider),
         ChangeNotifierProvider.value(value: uploadCoordinator),
         ChangeNotifierProvider.value(value: receiverProvider),
+        ChangeNotifierProvider.value(value: sendProvider),
       ],
       child: const NexdropApp(),
     ),

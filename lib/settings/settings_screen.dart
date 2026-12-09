@@ -286,8 +286,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '• Transfers happen directly between your iPhone and Android over your local Wi-Fi or hotspot. No cloud servers, accounts, or analytics are used.\n'
-                  '• Every session generates a temporary 256-bit random token and requires manual approval on Android before files are accepted.\n'
+                  '• Transfers happen directly between your Android and iPhone over your local Wi-Fi or hotspot. No cloud servers, accounts, or analytics are used.\n'
+                  '• Every session generates a temporary 256-bit random token and requires manual approval on the receiving device before files are accepted.\n'
                   '• Important Limitation: Local HTTP transfers are NOT end-to-end encrypted in transit. Use NEXDROP only on trusted private Wi-Fi networks or your personal hotspot.',
                   style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
                 ),
@@ -338,7 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Android-only QR & Direct Hotspot local Wi-Fi file receiver for iPhone Camera & Safari. Ad-free, offline-capable, SHA-256 verified.',
+                  'Two-way Android ⇄ iPhone local Wi-Fi transfer app: receive via QR & Direct Hotspot, send app-to-app, or send to iPhone Safari with zero iOS install. Ad-free, offline-capable, SHA-256 verified.',
                 ),
               ],
             ),

@@ -5,6 +5,8 @@ import '../history/history_screen.dart';
 import '../home/home_screen.dart';
 import '../receiver/receive_screen.dart';
 import '../receiver/receiver_provider.dart';
+import '../send/send_provider.dart';
+import '../send/send_screen.dart';
 import '../settings/settings_provider.dart';
 import '../settings/settings_screen.dart';
 import 'splash_screen.dart';
@@ -73,14 +75,17 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final isListening = context.select<ReceiverProvider, bool>((r) => r.isListening);
+    final isSending = context.select<SendProvider, bool>((s) => s.isOutboxActive || s.isBusy);
 
     final pages = [
       HomeScreen(
         onTapReceive: () => _navigateToTab(1, autoStartReceive: true),
-        onTapHistory: () => _navigateToTab(2),
-        onTapSettings: () => _navigateToTab(3),
+        onTapSend: () => _navigateToTab(2),
+        onTapHistory: () => _navigateToTab(3),
+        onTapSettings: () => _navigateToTab(4),
       ),
       const ReceiveScreen(),
+      const SendScreen(),
       const HistoryScreen(),
       const SettingsScreen(),
     ];
@@ -111,6 +116,19 @@ class _AppShellState extends State<AppShell> {
               child: const Icon(Icons.qr_code_2_rounded),
             ),
             label: 'Receive',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: isSending,
+              backgroundColor: AppTheme.accent,
+              child: const Icon(Icons.send_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: isSending,
+              backgroundColor: AppTheme.accent,
+              child: const Icon(Icons.send_rounded),
+            ),
+            label: 'Send',
           ),
           const NavigationDestination(
             icon: Icon(Icons.history_outlined),

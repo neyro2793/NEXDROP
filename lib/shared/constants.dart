@@ -3,7 +3,7 @@ class AppConstants {
 
   static const String appName = 'NEXDROP';
   static const String appVersion = '1.0.0';
-  static const String appTagline = 'iPhone to Android over Local Wi-Fi';
+  static const String appTagline = 'Android ⇄ iPhone over Local Wi-Fi';
 
   // Server & upload defaults
   static const int chunkSizeBytes = 2 * 1024 * 1024; // 2 MB for fast, reliable iOS Safari ArrayBuffer chunks

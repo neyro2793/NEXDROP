@@ -42,7 +42,7 @@ class QrShareHelper {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(qrFile.path, mimeType: 'image/png')],
-        text: 'Scan QR or open on iPhone Safari (same Wi-Fi):\n$uploadUrl',
+        text: 'Scan QR or open on iPhone Safari / any browser (same Wi-Fi):\n$uploadUrl',
         subject: 'NEXDROP — Send files to $deviceName',
       ),
     );

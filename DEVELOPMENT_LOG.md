@@ -1,5 +1,28 @@
 # NEXDROP — Development Log
 
+## 2026-12-09 — Two-Way Transfer Upgrade (Android ⇄ iPhone, Android ⇄ Android)
+
+### Completed
+- **New Send experience (`lib/send/`, `lib/download_server/`)**:
+  - `SenderClient` (`dart:io` `HttpClient`) speaks the receiver protocol natively: `/api/status`, `/api/transfer/request`, approval polling, resumable `/api/upload/chunk` with SHA-256 completion polling, and cancel. QR links are parsed and restricted to private/link-local IPv4 hosts.
+  - `OutboxServer` turns the sender into a temporary, token-authenticated download server for Safari: inline mobile-first page, `Content-Disposition: attachment`, MIME types, HTTP Range (206), per-file byte progress, per-IP rate limiting, and expiring sessions (410).
+  - `SendProvider` orchestrates both modes (files, connection, approval, progress/speed, cancel, outbox lifecycle, wakelock + foreground service).
+  - Send UI with `SegmentedButton` mode switch, file picker, `mobile_scanner` QR scanner, manual link entry, upload progress, and outbox QR with live per-file download progress.
+- **App shell**: 5-tab navigation (Home / Receive / Send / History / Settings), new Home Send hero card, platform-neutral copy (“Receive from any device”, “Send files anywhere”), updated splash/tagline/settings privacy text.
+- **Android**: added `CAMERA` permission and (optional) camera features for QR scanning; `file_picker` 13.6 and `mobile_scanner` 7.5 integrated.
+- **Tests**: added `outbox_server_test.dart` (auth, download page, full/Range streaming, expiry) and `sender_client_test.dart` (link parsing, approval + chunked upload + SHA-256 against the real receiver). Widget test updated for the new Send tab.
+- **Verification**:
+  - `flutter analyze --no-pub`: `No issues found!`
+  - `flutter test --no-pub`: `21/21` passed.
+  - `flutter build apk --release`: succeeded (`build/app/outputs/flutter-apk/app-release.apk`, ~82 MB).
+- **Emulator smoke test** (Pixel/API 36.1, release APK):
+  - Home shows “Receive from any device” + green “Send files anywhere” card; 5-tab nav.
+  - Send tab: mode switch, SAF file picker, file list, outbox QR session (live URL/token, per-file progress, Stop Sharing restores idle).
+  - Receive tab: Direct Hotspot / Same Wi-Fi, notification permission prompt, QR + token URL + session countdown, Stop Receiving.
+  - No Flutter exceptions or app crashes in logcat.
+
+- **Design decision**: no iOS app is required for any requested direction. Android → iPhone uses Safari downloads into the Files app; iOS → Android keeps the Safari upload page. iOS → iOS remains out of scope (would require an iOS build).
+
 ## 2026-12-08 — Persistent WebSocket Binary Streaming (`GET /api/ws`) & Deadlock Fix
 
 ### Completed

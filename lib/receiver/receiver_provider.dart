@@ -103,7 +103,7 @@ class ReceiverProvider extends ChangeNotifier {
       if (lnStatus == 'denied') {
         _localNetworkDenied = true;
         _state = ReceiverState.error;
-        _errorMessage = 'Local Network permission was denied. NEXDROP needs Local Network access so your iPhone can reach this device.';
+        _errorMessage = 'Local Network permission was denied. NEXDROP needs Local Network access so other devices can reach this device.';
         notifyListeners();
         return;
       }
