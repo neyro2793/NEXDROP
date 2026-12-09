@@ -327,7 +327,7 @@ class MainActivity : FlutterActivity() {
         stopHotspotReservation()
         val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
-        // Try 5 GHz SoftApConfiguration on Android 13+ for maximum SHAREit-like throughput,
+        // Try 5 GHz SoftApConfiguration on Android 13+ for maximum throughput,
         // and automatically fall back to standard public startLocalOnlyHotspot if restricted by OEM/OS.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             tryStart5GhzLocalHotspot(wm) { fastResult ->

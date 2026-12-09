@@ -44,15 +44,15 @@ Moving large 4K videos or photo batches between an iPhone and an Android phone u
 ## How It Works
 
 ### Receive (iOS → Android, and Android app → Android)
-1. **Tap Receive on Android** — choose **Direct Hotspot** (SHAREit-style offline link, 5 GHz preferred on API 33+) or **Same Wi-Fi**.
-2. **Scan the QR** — iPhone Camera opens the Safari upload page; another Android phone can scan it from the in-app **Send** tab.
+1. **Tap Receive on Android** — choose **Direct Hotspot** (offline NEXDROP link, 5 GHz preferred on API 33+) or **Same Wi-Fi**.
+2. **Scan the QR** — iPhone Camera opens the Safari upload page; another Android phone scans it from the in-app **Send** tab and connects instantly.
 3. **Select Photos, 4K Videos, or Documents** — live file list, previews, total size, wake lock.
 4. **Approve & Stream** — accept on Android, watch live speed/progress, SHA-256 verified, open files from **History**.
 
 ### Send (Android → Android, Android → iPhone)
 1. **Open Send → pick files** (photos, 4K videos, any document).
 2. **Choose the target:**
-   - **NEXDROP App** — scan another phone's receiver QR (or paste the link), then tap Send. The receiver approves, then files stream over the same approved, resumable chunk protocol.
+   - **NEXDROP App** — scan another phone's receiver QR (or paste the link). NEXDROP verifies the token, connects automatically, and opens the file picker; the receiver approves, then files stream over the resumable chunk protocol.
    - **iPhone Safari** — tap **Show QR Code for iPhone**. The iPhone Camera opens a download page; tapping **Download** saves straight to the Files app. Android shows live per-file download progress.
 3. **Done** — filenames are collision-safe, and both directions stay entirely on your local network.
 
@@ -61,7 +61,7 @@ Moving large 4K videos or photo batches between an iPhone and an Android phone u
 ## Key Features
 
 - **Zero-install iPhone support in both directions:** Safari upload for receiving, Safari download for sending.
-- **Android app-to-app sending:** QR scan (camera), manual link paste, approval gate, 2 MB resumable chunks, real-time progress/speed.
+- **Android app-to-app sending:** QR scan → instant auto-connect → pick files, manual link paste, approval gate, 2 MB resumable chunks, real-time speed/ETA.
 - **Android → iPhone download server:** token-authenticated, read-only, HTTP Range support, per-file progress, auto-expiring session.
 - **Direct Hotspot & Same Wi-Fi modes** for receiving: no router or internet required.
 - **High-throughput receiver:** persistent WebSocket binary streaming with HTTP chunked fallback, 512 KB frames, backpressure control.

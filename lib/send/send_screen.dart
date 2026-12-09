@@ -33,7 +33,10 @@ class _SendScreenState extends State<SendScreen> {
     );
     if (raw == null || !mounted) return;
     _manualUrlController.text = raw;
-    await send.connect(raw);
+    final connected = await send.connect(raw);
+    if (connected && mounted && send.files.isEmpty) {
+      await _addFiles(send);
+    }
   }
 
   Future<void> _connectManual(SendProvider send) async {
@@ -161,6 +164,7 @@ class _SendScreenState extends State<SendScreen> {
               onToggleManual: () => setState(() => _showManualEntry = !_showManualEntry),
               onScanQr: () => _scanQr(send),
               onConnectManual: () => _connectManual(send),
+              onChooseFiles: () => _addFiles(send),
             )
           else
             _SafariOutboxCard(send: send, qrKey: _qrBoundaryKey),
@@ -374,6 +378,7 @@ class _AppConnectCard extends StatelessWidget {
     required this.onToggleManual,
     required this.onScanQr,
     required this.onConnectManual,
+    required this.onChooseFiles,
   });
 
   final SendProvider send;
@@ -382,6 +387,7 @@ class _AppConnectCard extends StatelessWidget {
   final VoidCallback onToggleManual;
   final VoidCallback onScanQr;
   final VoidCallback onConnectManual;
+  final VoidCallback onChooseFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -390,41 +396,111 @@ class _AppConnectCard extends StatelessWidget {
     final connecting = send.stage == SendStage.requesting;
 
     if (target != null && send.isConnected) {
+      final maxSize = send.limits?.maxFileSizeBytes;
       return NexdropCard(
-        borderColor: AppTheme.success.withValues(alpha: 0.4),
-        child: Row(
+        borderColor: AppTheme.success.withValues(alpha: 0.45),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppTheme.success.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.wifi_tethering_rounded, color: AppTheme.success),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    send.limits?.deviceName ?? 'Connected',
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+            Row(
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.4, end: 1),
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.elasticOut,
+                  builder: (context, value, child) =>
+                      Transform.scale(scale: value, child: child),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppTheme.success.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.success.withValues(alpha: 0.3),
+                          blurRadius: 18,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.check_rounded, color: AppTheme.success, size: 26),
                   ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        send.limits?.deviceName ?? 'Connected',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Token verified • Direct Wi-Fi • ${target.addressLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppTheme.success.withValues(alpha: 0.9),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: send.isBusy ? null : send.disconnect,
+                  child: const Text('Change'),
+                ),
+              ],
+            ),
+            if (maxSize != null) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    Icons.shield_outlined,
+                    size: 14,
+                    color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(width: 6),
                   Text(
-                    'Via ${target.addressLabel} • Tap Send to request approval',
+                    'Local-only session • Up to ${maxSize.formatBytes()} per file',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.66),
+                      color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.62),
                     ),
                   ),
                 ],
               ),
-            ),
-            TextButton(
-              onPressed: send.isBusy ? null : send.disconnect,
-              child: const Text('Change'),
-            ),
+            ],
+            const SizedBox(height: 12),
+            if (send.files.isEmpty)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: send.isBusy ? null : onChooseFiles,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Choose Files to Send'),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, size: 16, color: AppTheme.success),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Ready — tap Send below to transfer.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.textTheme.bodySmall?.color?.withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       );
@@ -512,8 +588,30 @@ class _UploadCard extends StatelessWidget {
         ),
         child: Column(
           children: [
-            const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 40),
-            const SizedBox(height: 10),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.3, end: 1),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.elasticOut,
+              builder: (context, value, child) =>
+                  Transform.scale(scale: value, child: child),
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.success.withValues(alpha: 0.14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.success.withValues(alpha: 0.35),
+                      blurRadius: 26,
+                      spreadRadius: 4,
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.check_rounded, color: AppTheme.success, size: 38),
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(
               'Transfer Complete',
               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
@@ -563,7 +661,9 @@ class _UploadCard extends StatelessWidget {
               const Spacer(),
               if (isUploading)
                 Text(
-                  send.speedBytesPerSec.formatSpeed(),
+                  send.eta == null
+                      ? send.speedBytesPerSec.formatSpeed()
+                      : '${send.speedBytesPerSec.formatSpeed()} • ETA ${send.eta!.formatCountdown()}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppTheme.accent,
                     fontWeight: FontWeight.w700,

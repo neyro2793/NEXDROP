@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../download_server/outbox_server.dart';
@@ -85,6 +86,13 @@ class SendProvider extends ChangeNotifier {
   double get overallProgress =>
       totalBytes > 0 ? (sentBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
 
+  Duration? get eta {
+    final speed = _speedBytesPerSec;
+    final remaining = totalBytes - sentBytes;
+    if (speed <= 0 || remaining <= 0) return null;
+    return Duration(seconds: (remaining / speed).ceil());
+  }
+
   int get outboxTotalBytes =>
       _outboxFiles.fold(0, (sum, f) => sum + f.sizeBytes);
   int get outboxDownloadedBytes =>
@@ -99,6 +107,7 @@ class SendProvider extends ChangeNotifier {
     if (_mode == next || isBusy || isOutboxActive) return;
     _mode = next;
     _errorMessage = null;
+    HapticFeedback.selectionClick();
     if (_stage == SendStage.error || _stage == SendStage.completed) {
       _stage = _connected ? SendStage.connected : SendStage.idle;
     }
@@ -209,16 +218,19 @@ class SendProvider extends ChangeNotifier {
       _connected = true;
       _stage = SendStage.connected;
       _errorMessage = null;
+      HapticFeedback.mediumImpact();
       notifyListeners();
       return true;
     } on SenderException catch (e) {
       _stage = SendStage.error;
       _errorMessage = e.message;
+      HapticFeedback.heavyImpact();
       notifyListeners();
       return false;
     } catch (e) {
       _stage = SendStage.error;
       _errorMessage = 'Could not connect: $e';
+      HapticFeedback.heavyImpact();
       notifyListeners();
       return false;
     }
@@ -309,21 +321,25 @@ class SendProvider extends ChangeNotifier {
       if (failedCount == 0) {
         _stage = SendStage.completed;
         _errorMessage = null;
+        HapticFeedback.heavyImpact();
       } else {
         _stage = SendStage.error;
         _errorMessage ??= '$failedCount of ${_files.length} files failed. Tap Send to retry.';
+        HapticFeedback.heavyImpact();
       }
       notifyListeners();
     } on SenderException catch (e) {
       if (!_cancelRequested) {
         _stage = SendStage.error;
         _errorMessage = e.message;
+        HapticFeedback.heavyImpact();
         notifyListeners();
       }
     } catch (e) {
       if (!_cancelRequested) {
         _stage = SendStage.error;
         _errorMessage = 'Transfer failed: $e';
+        HapticFeedback.heavyImpact();
         notifyListeners();
       }
     } finally {

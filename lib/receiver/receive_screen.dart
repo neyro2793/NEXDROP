@@ -261,7 +261,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                               ? 'Creating Direct Wi-Fi Hotspot…'
                               : 'Starting Local Server…')
                         : (receiver.mode == ReceiveConnectionMode.directHotspot
-                              ? 'Direct Hotspot (SHAREit Speed)'
+                              ? 'Direct Hotspot (NEXDROP Link)'
                               : 'Shared Wi-Fi / Portable Hotspot'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleLarge?.copyWith(
@@ -531,6 +531,28 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                                   ),
                             icon: const Icon(Icons.share_rounded, size: 18),
                             label: const Text('Share QR'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.phone_android_rounded,
+                          size: 14,
+                          color: theme.textTheme.bodySmall?.color
+                              ?.withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'On Android: NEXDROP → Send → Scan QR Code',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.textTheme.bodySmall?.color
+                                  ?.withValues(alpha: 0.62),
+                            ),
                           ),
                         ),
                       ],

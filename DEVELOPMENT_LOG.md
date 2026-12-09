@@ -1,5 +1,15 @@
 # NEXDROP — Development Log
 
+## 2026-12-09 — v2.1.0 Premium Polish
+
+### Completed
+- **One-tap app-to-app flow**: scanning the receiver QR now auto-connects (token verified) and immediately opens the file picker when the list is empty — scan → pick files → send.
+- **Scanner upgrade**: animated scan line, green detection flash with haptic feedback before returning, status pill ("QR detected — connecting…").
+- **Connected card**: animated check-in, receiver device name, "Token verified • Direct Wi-Fi" line, per-file size limit, and a primary "Choose Files to Send" CTA.
+- **Transfer aesthetics**: elapsed ETA next to live speed, elastic success animation with glow on completion, haptic cues on connect, mode switch, completion, and errors.
+- **Branding**: removed "SHAREit Speed" wording — Direct Hotspot mode now reads "Direct Hotspot (NEXDROP Link)", with an Android hint under the receive QR ("NEXDROP → Send → Scan QR Code").
+- **Verification**: `flutter analyze` clean, 21/21 tests passing, release APK rebuilt as 2.1.0+3.
+
 ## 2026-12-09 — Two-Way Transfer Upgrade (Android ⇄ iPhone, Android ⇄ Android)
 
 ### Completed

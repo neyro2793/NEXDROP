@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
-    <!-- Direct Local-Only Hotspot (SHAREit-style fast peer Wi-Fi without router/internet) -->
+    <!-- Direct Local-Only Hotspot (NEXDROP fast peer Wi-Fi without router/internet) -->
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
