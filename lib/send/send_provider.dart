@@ -42,12 +42,14 @@ class SendProvider extends ChangeNotifier {
   SendMode _mode = SendMode.app;
   SendStage _stage = SendStage.idle;
   String? _errorMessage;
+  String? _connectPhase;
 
   SenderClient? _client;
   ReceiverTarget? _target;
   ReceiverLimits? _limits;
   String? _transferId;
   bool _connected = false;
+  bool _joinedReceiverWifi = false;
 
   final List<SendFileItem> _files = [];
   final Queue<_SpeedSample> _speedSamples = Queue<_SpeedSample>();
@@ -64,6 +66,9 @@ class SendProvider extends ChangeNotifier {
   SendMode get mode => _mode;
   SendStage get stage => _stage;
   String? get errorMessage => _errorMessage;
+
+  /// Human-readable progress while a QR connect (incl. Wi-Fi auto-join) runs.
+  String? get connectPhase => _connectPhase;
   ReceiverTarget? get target => _target;
   ReceiverLimits? get limits => _limits;
   List<SendFileItem> get files => List.unmodifiable(_files);
@@ -205,29 +210,34 @@ class SendProvider extends ChangeNotifier {
     }
 
     _client?.close();
+    if (_joinedReceiverWifi) {
+      await PlatformBridge.leaveReceiverWifi();
+      _joinedReceiverWifi = false;
+    }
     _target = parsed;
     _client = SenderClient(target: parsed);
     _connected = false;
     _stage = SendStage.requesting;
+    _connectPhase = 'Connecting to receiver…';
     _errorMessage = null;
     notifyListeners();
 
     try {
       final limits = await _client!.fetchStatus();
-      _limits = limits;
-      _connected = true;
-      _stage = SendStage.connected;
-      _errorMessage = null;
-      HapticFeedback.mediumImpact();
-      notifyListeners();
+      _applyConnected(limits);
       return true;
     } on SenderException catch (e) {
+      if (e.statusCode == 0 && parsed.hasWifiCredentials) {
+        return _joinReceiverWifiAndRetry(parsed);
+      }
+      _connectPhase = null;
       _stage = SendStage.error;
       _errorMessage = e.message;
       HapticFeedback.heavyImpact();
       notifyListeners();
       return false;
     } catch (e) {
+      _connectPhase = null;
       _stage = SendStage.error;
       _errorMessage = 'Could not connect: $e';
       HapticFeedback.heavyImpact();
@@ -236,8 +246,78 @@ class SendProvider extends ChangeNotifier {
     }
   }
 
+  void _applyConnected(ReceiverLimits limits) {
+    _limits = limits;
+    _connected = true;
+    _stage = SendStage.connected;
+    _connectPhase = null;
+    _errorMessage = null;
+    HapticFeedback.mediumImpact();
+    notifyListeners();
+  }
+
+  /// The QR carried hotspot credentials: join the receiver's Direct Hotspot,
+  /// bind the app to it, then keep polling until the receiver answers.
+  Future<bool> _joinReceiverWifiAndRetry(ReceiverTarget parsed) async {
+    final ssid = parsed.wifiSsid!;
+    _connectPhase = 'Joining “$ssid”…';
+    notifyListeners();
+
+    final joined = await PlatformBridge.joinReceiverWifi(
+      ssid: ssid,
+      passphrase: parsed.wifiPassphrase!,
+    );
+    if (!joined) {
+      _connectPhase = null;
+      _stage = SendStage.error;
+      _errorMessage = 'Could not join “$ssid”. Tap again and approve the Wi-Fi prompt, or join that Wi-Fi manually in Settings.';
+      HapticFeedback.heavyImpact();
+      notifyListeners();
+      return false;
+    }
+    _joinedReceiverWifi = true;
+
+    _connectPhase = 'Linked to “$ssid” — connecting to receiver…';
+    notifyListeners();
+
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        final limits = await _client!
+            .fetchStatus()
+            .timeout(const Duration(seconds: 4));
+        _applyConnected(limits);
+        return true;
+      } on SenderException catch (e) {
+        if (e.statusCode == 401 || e.statusCode == 403) {
+          _connectPhase = null;
+          _stage = SendStage.error;
+          _errorMessage = e.message;
+          HapticFeedback.heavyImpact();
+          notifyListeners();
+          return false;
+        }
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    }
+
+    _connectPhase = null;
+    _stage = SendStage.error;
+    _errorMessage = 'Joined “$ssid” but the receiver is not responding. Make sure its Receive screen is still open, then rescan the QR.';
+    HapticFeedback.heavyImpact();
+    notifyListeners();
+    return false;
+  }
+
+  Future<void> _leaveJoinedWifiIfNeeded() async {
+    if (!_joinedReceiverWifi) return;
+    _joinedReceiverWifi = false;
+    await PlatformBridge.leaveReceiverWifi();
+  }
+
   void disconnect() {
     if (isBusy || isOutboxActive) return;
+    unawaited(_leaveJoinedWifiIfNeeded());
     _client?.close();
     _client = null;
     _target = null;
@@ -246,6 +326,7 @@ class SendProvider extends ChangeNotifier {
     _connected = false;
     _stage = SendStage.idle;
     _errorMessage = null;
+    _connectPhase = null;
     notifyListeners();
   }
 
@@ -668,6 +749,7 @@ class SendProvider extends ChangeNotifier {
   void dispose() {
     _outboxExpiryTimer?.cancel();
     _client?.close();
+    unawaited(_leaveJoinedWifiIfNeeded());
     unawaited(_outboxServer?.stop());
     super.dispose();
   }

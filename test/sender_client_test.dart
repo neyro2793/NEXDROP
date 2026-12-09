@@ -64,6 +64,25 @@ void main() {
       expect(parseReceiverUrl('https://192.168.1.20:8080/upload?token=abc'), isNull);
       expect(parseReceiverUrl('not a url'), isNull);
     });
+
+    test('extracts hotspot credentials from a unified NEXDROP QR', () {
+      final target = parseReceiverUrl(
+        'http://192.168.43.1:49321/upload?token=abc123&ssid=NEXDROP_K7Q2&pw=abcDEF234567',
+      );
+      expect(target, isNotNull);
+      expect(target!.token, 'abc123');
+      expect(target.wifiSsid, 'NEXDROP_K7Q2');
+      expect(target.wifiPassphrase, 'abcDEF234567');
+      expect(target.hasWifiCredentials, isTrue);
+    });
+
+    test('leaves Wi-Fi fields empty on a plain upload link', () {
+      final target = parseReceiverUrl('http://192.168.1.20:8080/upload?token=abc123');
+      expect(target, isNotNull);
+      expect(target!.wifiSsid, isNull);
+      expect(target.wifiPassphrase, isNull);
+      expect(target.hasWifiCredentials, isFalse);
+    });
   });
 
   group('SenderClient against the NEXDROP receiver', () {

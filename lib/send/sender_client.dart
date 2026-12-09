@@ -20,11 +20,23 @@ class ReceiverTarget {
     required this.baseUri,
     required this.token,
     required this.scannedUrl,
+    this.wifiSsid,
+    this.wifiPassphrase,
   });
 
   final Uri baseUri;
   final String token;
   final String scannedUrl;
+
+  /// Wi-Fi credentials embedded in the receiver QR for auto-join.
+  final String? wifiSsid;
+  final String? wifiPassphrase;
+
+  bool get hasWifiCredentials =>
+      wifiSsid != null &&
+      wifiSsid!.isNotEmpty &&
+      wifiPassphrase != null &&
+      wifiPassphrase!.isNotEmpty;
 
   String get addressLabel => '${baseUri.host}:${baseUri.port}';
 }
@@ -52,10 +64,14 @@ ReceiverTarget? parseReceiverUrl(String raw) {
   if (!_isLocalHost(uri.host)) return null;
 
   final port = uri.hasPort ? uri.port : 80;
+  final wifiSsid = uri.queryParameters['ssid']?.trim();
+  final wifiPass = uri.queryParameters['pw']?.trim();
   return ReceiverTarget(
     baseUri: Uri(scheme: 'http', host: uri.host, port: port),
     token: token,
     scannedUrl: input,
+    wifiSsid: (wifiSsid != null && wifiSsid.isNotEmpty) ? wifiSsid : null,
+    wifiPassphrase: (wifiPass != null && wifiPass.isNotEmpty) ? wifiPass : null,
   );
 }
 

@@ -1,5 +1,15 @@
 # NEXDROP — Development Log
 
+## 2026-12-09 — v2.2.0 One-QR Auto-Join
+
+### Completed
+- **One QR for the whole app-to-app flow**: the Receive screen's primary QR now embeds the upload link plus the Direct Hotspot SSID/passphrase (`?token=…&ssid=…&pw=…`), so a single scan by the NEXDROP app is enough — no more "Join Wi-Fi QR → Device joined → Show Upload QR" two-step.
+- **Sender auto-join (`MainActivity.kt`, `PlatformBridge`)**: new `joinReceiverWifi` / `leaveReceiverWifi` channel methods use `WifiNetworkSpecifier` (Android 10+) to join the receiver's hotspot, bind the app process to that network, and poll `/api/status` until the receiver answers (30 s window, system Wi-Fi prompt allowed via the existing Nearby-Wi-Fi permission flow). The binding is released on disconnect/dispose.
+- **Connect progress UI**: the Send screen shows live phases ("Connecting to receiver…", "Joining “NEXDROP_XXXX”…", "Linked — connecting to receiver…").
+- **Receive screen**: unified QR with caption "SCAN WITH THE NEXDROP APP — CONNECTS AUTOMATICALLY"; the iPhone no-app flow (Wi-Fi QR + Safari upload QR) moved into a collapsible "Using iPhone or no app?" section and kept fully functional with its own QR capture key.
+- **Parsing/tests**: `ReceiverTarget` gains `wifiSsid` / `wifiPassphrase` / `hasWifiCredentials`; added unified-QR and plain-link parsing tests.
+- **Verification**: `flutter analyze` clean, 23/23 tests passing, release APK rebuilt as 2.2.0+4.
+
 ## 2026-12-09 — v2.1.0 Premium Polish
 
 ### Completed

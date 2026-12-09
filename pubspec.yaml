@@ -1,7 +1,7 @@
 name: nexdrop
 description: "NEXDROP — Android-only QR local Wi-Fi file receiver for iPhone Safari uploads."
 publish_to: 'none'
-version: 2.1.0+3
+version: 2.2.0+4
 
 environment:
   sdk: ^3.14.0

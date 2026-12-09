@@ -144,6 +144,32 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  /// Joins the receiver's Direct Hotspot from the QR payload. Returns true when
+  /// the phone is bound to that network and ready to reach the receiver.
+  static Future<bool> joinReceiverWifi({
+    required String ssid,
+    required String passphrase,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<bool>('joinReceiverWifi', {
+        'ssid': ssid,
+        'passphrase': passphrase,
+      });
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Releases a network joined through [joinReceiverWifi].
+  static Future<void> leaveReceiverWifi() async {
+    try {
+      await _channel.invokeMethod<void>('leaveReceiverWifi');
+    } catch (_) {}
+  }
+
   static Future<void> openHotspotSettings() async {
     try {
       await _channel.invokeMethod<void>('openHotspotSettings');

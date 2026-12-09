@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../app/theme.dart';
 import '../qr/qr_display_widget.dart';
 import '../qr/qr_share_helper.dart';
+import '../security/session_manager.dart';
 import '../settings/settings_provider.dart';
 import '../shared/extensions.dart';
 import '../shared/platform_bridge.dart';
@@ -23,8 +24,21 @@ class ReceiveScreen extends StatefulWidget {
 
 class _ReceiveScreenState extends State<ReceiveScreen> {
   final GlobalKey _qrBoundaryKey = GlobalKey();
+  final GlobalKey _iphoneQrBoundaryKey = GlobalKey();
   bool _sharingQr = false;
+  bool _showIphoneSteps = false;
   int _hotspotStep = 1; // 1 = Join Wi-Fi QR, 2 = Open Safari Upload QR
+
+  /// One QR for the whole flow: upload link plus the hotspot credentials, so
+  /// the NEXDROP app can scan it, join the Wi-Fi, and connect automatically.
+  String _connectQrData(ReceiverSession session, DirectHotspotInfo? hotspot) {
+    if (hotspot == null) return session.uploadUrl;
+    final uri = Uri.parse(session.uploadUrl);
+    final params = Map<String, String>.from(uri.queryParameters)
+      ..['ssid'] = hotspot.ssid
+      ..['pw'] = hotspot.passphrase;
+    return uri.replace(queryParameters: params).toString();
+  }
 
   Future<void> _copyText(String value, String label) async {
     await Clipboard.setData(ClipboardData(text: value));
@@ -33,12 +47,12 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         .showSnackBar(SnackBar(content: Text('$label copied to clipboard')));
   }
 
-  Future<void> _shareQr(String url, String deviceName) async {
+  Future<void> _shareQr(String url, String deviceName, GlobalKey boundaryKey) async {
     if (_sharingQr) return;
     setState(() => _sharingQr = true);
     try {
       await QrShareHelper.shareQrImage(
-        boundaryKey: _qrBoundaryKey,
+        boundaryKey: boundaryKey,
         uploadUrl: url,
         deviceName: deviceName,
       );
@@ -346,118 +360,219 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                     ],
                   ),
                   if (hotspot != null) ...[
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 1,
-                            label: Text('1. Join Wi-Fi QR'),
-                          ),
-                          ButtonSegment(
-                            value: 2,
-                            label: Text('2. Safari Upload QR'),
-                          ),
-                        ],
-                        selected: {effectiveStep},
-                        onSelectionChanged: (sel) =>
-                            setState(() => _hotspotStep = sel.first),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  if (hotspot != null && effectiveStep == 1) ...[
+                    const SizedBox(height: 18),
                     QrDisplayWidget(
-                      data: hotspot.wifiQrPayload,
+                      data: _connectQrData(session, hotspot),
                       boundaryKey: _qrBoundaryKey,
-                      caption: 'STEP 1: SCAN WITH IPHONE CAMERA TO JOIN WI-FI',
+                      caption: 'SCAN WITH THE NEXDROP APP — CONNECTS AUTOMATICALLY',
                     ),
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.scaffoldBackgroundColor,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.wifi_tethering_rounded,
-                                size: 16,
-                                color: AppTheme.accent,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Wi-Fi: ${hotspot.ssid}',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.copy_rounded, size: 17),
-                                tooltip: 'Copy Wi-Fi Name',
-                                onPressed: () =>
-                                    _copyText(hotspot.ssid, 'Wi-Fi name'),
-                              ),
-                            ],
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.phone_android_rounded,
+                          size: 14,
+                          color: theme.textTheme.bodySmall?.color
+                              ?.withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Other Android: NEXDROP → Send → Scan QR. It joins “${hotspot.ssid}” and connects by itself.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.textTheme.bodySmall?.color
+                                  ?.withValues(alpha: 0.66),
+                            ),
                           ),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.lock_outline_rounded,
-                                size: 16,
-                                color: AppTheme.accent,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Password: ${hotspot.passphrase}',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.copy_rounded, size: 17),
-                                tooltip: 'Copy Password',
-                                onPressed: () =>
-                                    _copyText(hotspot.passphrase, 'Password'),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      onPressed: () => setState(
+                        () => _showIphoneSteps = !_showIphoneSteps,
+                      ),
+                      icon: Icon(
+                        _showIphoneSteps
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _showIphoneSteps
+                            ? 'Hide iPhone / no-app steps'
+                            : 'Using iPhone or no app? Show Wi-Fi QR + link',
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () => setState(() => _hotspotStep = 2),
-                        icon: const Icon(Icons.arrow_forward_rounded),
-                        label: const Text(
-                          'Device Joined Wi-Fi → Show Upload QR',
+                    if (_showIphoneSteps) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 1,
+                              label: Text('1. Join Wi-Fi QR'),
+                            ),
+                            ButtonSegment(
+                              value: 2,
+                              label: Text('2. Safari Upload QR'),
+                            ),
+                          ],
+                          selected: {effectiveStep},
+                          onSelectionChanged: (sel) =>
+                              setState(() => _hotspotStep = sel.first),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                      if (effectiveStep == 1) ...[
+                        QrDisplayWidget(
+                          data: hotspot.wifiQrPayload,
+                          boundaryKey: _iphoneQrBoundaryKey,
+                          caption:
+                              'STEP 1: SCAN WITH IPHONE CAMERA TO JOIN WI-FI',
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.scaffoldBackgroundColor,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.wifi_tethering_rounded,
+                                    size: 16,
+                                    color: AppTheme.accent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Wi-Fi: ${hotspot.ssid}',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.copy_rounded,
+                                      size: 17,
+                                    ),
+                                    tooltip: 'Copy Wi-Fi Name',
+                                    onPressed: () => _copyText(
+                                      hotspot.ssid,
+                                      'Wi-Fi name',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 16,
+                                    color: AppTheme.accent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Password: ${hotspot.passphrase}',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.copy_rounded,
+                                      size: 17,
+                                    ),
+                                    tooltip: 'Copy Password',
+                                    onPressed: () => _copyText(
+                                      hotspot.passphrase,
+                                      'Password',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                setState(() => _hotspotStep = 2),
+                            icon: const Icon(Icons.arrow_forward_rounded),
+                            label: const Text(
+                              'Device Joined Wi-Fi → Show Upload QR',
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        QrDisplayWidget(
+                          data: session.uploadUrl,
+                          boundaryKey: _iphoneQrBoundaryKey,
+                          caption:
+                              'STEP 2: SCAN WITH IPHONE CAMERA TO OPEN SAFARI',
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _copyText(
+                                  session.uploadUrl,
+                                  'Local upload URL',
+                                ),
+                                icon: const Icon(
+                                  Icons.copy_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Copy URL'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _sharingQr
+                                    ? null
+                                    : () => _shareQr(
+                                        session.uploadUrl,
+                                        settings.deviceName,
+                                        _iphoneQrBoundaryKey,
+                                      ),
+                                icon: const Icon(
+                                  Icons.share_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Share QR'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ] else ...[
                     QrDisplayWidget(
                       data: session.uploadUrl,
                       boundaryKey: _qrBoundaryKey,
-                      caption: hotspot != null
-                          ? 'STEP 2: SCAN WITH IPHONE CAMERA TO OPEN SAFARI'
-                          : 'SCAN WITH IPHONE CAMERA',
+                      caption: 'SCAN WITH IPHONE CAMERA',
                     ),
                     const SizedBox(height: 16),
                     Container(
@@ -528,6 +643,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                                 : () => _shareQr(
                                     session.uploadUrl,
                                     settings.deviceName,
+                                    _qrBoundaryKey,
                                   ),
                             icon: const Icon(Icons.share_rounded, size: 18),
                             label: const Text('Share QR'),

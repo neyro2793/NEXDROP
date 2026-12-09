@@ -394,7 +394,6 @@ class _AppConnectCard extends StatelessWidget {
     final theme = Theme.of(context);
     final target = send.target;
     final connecting = send.stage == SendStage.requesting;
-
     if (target != null && send.isConnected) {
       final maxSize = send.limits?.maxFileSizeBytes;
       return NexdropCard(
@@ -544,6 +543,28 @@ class _AppConnectCard extends StatelessWidget {
               ),
             ],
           ),
+          if (send.connectPhase != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    send.connectPhase!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppTheme.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (showManualEntry) ...[
             const SizedBox(height: 12),
             TextField(

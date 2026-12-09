@@ -8,9 +8,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -25,6 +28,7 @@ import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
@@ -39,15 +43,25 @@ class MainActivity : FlutterActivity() {
         private const val REQ_SAF_TREE = 5101
         private const val REQ_LOCAL_NETWORK = 5102
         private const val REQ_HOTSPOT_PERMISSION = 5103
+        private const val REQ_JOIN_WIFI = 5104
         private const val ACCESS_LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
     }
+
+    private data class JoinWifiRequest(
+        val ssid: String,
+        val passphrase: String,
+        val result: MethodChannel.Result
+    )
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingSafResult: MethodChannel.Result? = null
     private var pendingLocalNetworkResult: MethodChannel.Result? = null
     private var pendingHotspotPermResult: MethodChannel.Result? = null
+    private var pendingJoinWifi: JoinWifiRequest? = null
     private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
+    private var joinNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var joinedWifiNetwork: Network? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -93,6 +107,15 @@ class MainActivity : FlutterActivity() {
 
                 "stopLocalHotspot" -> {
                     stopHotspotReservation()
+                    result.success(true)
+                }
+
+                "joinReceiverWifi" -> {
+                    handleJoinReceiverWifi(call, result)
+                }
+
+                "leaveReceiverWifi" -> {
+                    releaseJoinedWifi()
                     result.success(true)
                 }
 
@@ -320,6 +343,106 @@ class MainActivity : FlutterActivity() {
         }
 
         startLocalHotspotInternal(result)
+    }
+
+    private fun handleJoinReceiverWifi(call: MethodCall, result: MethodChannel.Result) {
+        val ssid = call.argument<String>("ssid")?.trim().orEmpty()
+        val passphrase = call.argument<String>("passphrase")?.trim().orEmpty()
+        if (ssid.isEmpty() || passphrase.length < 8) {
+            result.success(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // WifiNetworkSpecifier requires Android 10+
+            result.success(false)
+            return
+        }
+        if (!hasHotspotPermission()) {
+            if (pendingJoinWifi != null) {
+                result.error("BUSY", "Permission prompt already active", null)
+                return
+            }
+            pendingJoinWifi = JoinWifiRequest(ssid, passphrase, result)
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(requiredHotspotPermission()),
+                REQ_JOIN_WIFI
+            )
+            return
+        }
+        startWifiJoin(ssid, passphrase, result)
+    }
+
+    @Suppress("MissingPermission")
+    private fun startWifiJoin(
+        ssid: String,
+        passphrase: String,
+        result: MethodChannel.Result
+    ) {
+        releaseJoinedWifi()
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        try {
+            val specifier = WifiNetworkSpecifier.Builder()
+                .setSsid(ssid)
+                .setWpa2Passphrase(passphrase)
+                .build()
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(specifier)
+                .build()
+
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                @Volatile
+                var finished = false
+
+                override fun onAvailable(network: Network) {
+                    if (finished) return
+                    finished = true
+                    joinedWifiNetwork = network
+                    cm.bindProcessToNetwork(network)
+                    mainHandler.post { result.success(true) }
+                }
+
+                override fun onUnavailable() {
+                    if (finished) return
+                    finished = true
+                    releaseJoinedWifi()
+                    mainHandler.post { result.success(false) }
+                }
+
+                override fun onLost(network: Network) {
+                    if (joinedWifiNetwork == network) {
+                        cm.bindProcessToNetwork(null)
+                        joinedWifiNetwork = null
+                    }
+                }
+            }
+            joinNetworkCallback = callback
+            // 60s window so the user can approve the system Wi-Fi dialog
+            cm.requestNetwork(request, callback, 60_000)
+        } catch (_: Throwable) {
+            releaseJoinedWifi()
+            result.success(false)
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun releaseJoinedWifi() {
+        try {
+            joinNetworkCallback?.let { callback ->
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                cm.unregisterNetworkCallback(callback)
+            }
+        } catch (_: Throwable) {}
+        joinNetworkCallback = null
+        if (joinedWifiNetwork != null) {
+            try {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                cm.bindProcessToNetwork(null)
+            } catch (_: Throwable) {}
+        }
+        joinedWifiNetwork = null
     }
 
     @Suppress("MissingPermission")
@@ -649,6 +772,17 @@ class MainActivity : FlutterActivity() {
                         "Nearby Wi-Fi / Location permission is required to create a Direct Wi-Fi Hotspot.",
                         null
                     )
+                }
+            }
+        } else if (requestCode == REQ_JOIN_WIFI) {
+            val pending = pendingJoinWifi
+            pendingJoinWifi = null
+            if (pending != null) {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    startWifiJoin(pending.ssid, pending.passphrase, pending.result)
+                } else {
+                    pending.result.success(false)
                 }
             }
         }
